@@ -71,32 +71,35 @@
 
 <body>
 
-<div id="chat-box">
-    <div class="msg">
-        Welcome to Knot Chat, long live Knotistan!!!
-        Logged in as: <span id="display-name">...</span>
-    </div>
-</div>
+<div id="chat-box"></div>
 
 <div class="input-area">
     <input type="text" id="msg-input" placeholder="Type a message..." autocomplete="off">
-    <button onclick="sendMessage()">Send</button>
+    <button id="send-btn" type="button">Send</button>
 </div>
 
 <script>
+    const DB_URL = "https://messaging-app-3668f-default-rtdb.europe-west1.firebasedatabase.app/messages.json";
 
-    // Firebase URL
-    const DB_URL = "https://messaging-app-3668f-default-rtdb.europe-west1.firebasedatabase.app/";
-
-    let username = prompt("Enter your username:") || "User";
-    document.getElementById('display-name').innerText = username;
-
+    const username = (prompt("Enter your username:") || "User").trim() || "User";
     let lastRendered = "";
 
-    // SEND MESSAGE
-    async function sendMessage() {
+    function createWelcomeElement() {
+        const welcomeDiv = document.createElement("div");
+        welcomeDiv.className = "msg";
 
-        const input = document.getElementById('msg-input');
+        const prefix = document.createTextNode("Welcome to Knot Chat, long live Knotistan!!! Logged in as: ");
+        const nameSpan = document.createElement("span");
+        nameSpan.id = "display-name";
+        nameSpan.textContent = username;
+
+        welcomeDiv.appendChild(prefix);
+        welcomeDiv.appendChild(nameSpan);
+        return welcomeDiv;
+    }
+
+    async function sendMessage() {
+        const input = document.getElementById("msg-input");
         const text = input.value.trim();
 
         if (!text) return;
@@ -104,16 +107,16 @@
         input.value = "";
 
         try {
-
-            // Get existing messages
             const response = await fetch(DB_URL);
-            let messages = await response.json();
+            const data = await response.json();
 
-            if (!Array.isArray(messages)) {
-                messages = [];
+            let messages = [];
+            if (Array.isArray(data)) {
+                messages = data.filter(Boolean);
+            } else if (data && typeof data === "object") {
+                messages = Object.values(data).filter(Boolean);
             }
 
-            // Add new message
             messages.push({
                 user: username,
                 text: text,
@@ -124,7 +127,6 @@
 
             messages = messages.slice(-10);
 
-            // Save back to Firebase
             await fetch(DB_URL, {
                 method: "PUT",
                 headers: {
@@ -133,78 +135,70 @@
                 body: JSON.stringify(messages)
             });
 
+            await fetchMessages();
         } catch (e) {
             console.error("Send failed", e);
         }
     }
 
-    // FETCH MESSAGES
     async function fetchMessages() {
-
         try {
-
             const response = await fetch(DB_URL);
-            const messages = await response.json();
+            const data = await response.json();
 
-            if (!Array.isArray(messages)) return;
+            let messages = [];
+            if (Array.isArray(data)) {
+                messages = data.filter(Boolean);
+            } else if (data && typeof data === "object") {
+                messages = Object.values(data).filter(Boolean);
+            }
 
             const currentState = JSON.stringify(messages);
-
-            // Prevent unnecessary rerender
             if (currentState === lastRendered) return;
 
             lastRendered = currentState;
 
-            const chatBox = document.getElementById('chat-box');
+            const chatBox = document.getElementById("chat-box");
+            chatBox.innerHTML = "";
+            chatBox.appendChild(createWelcomeElement());
 
-            // Clear chat except welcome message
-            chatBox.innerHTML = `
-                <div class="msg">
-                    Welcome to Knot Chat.
-                    Logged in as:
-                    <span id="display-name">${username}</span>
-                </div>
-            `;
-
-            // Render messages
             messages.forEach(msg => {
+                const div = document.createElement("div");
+                div.className = "msg";
 
-                const div = document.createElement('div');
+                const timeSpan = document.createElement("span");
+                timeSpan.className = "time";
+                timeSpan.textContent = msg.time || "";
 
-                div.className = 'msg';
+                const userSpan = document.createElement("span");
+                userSpan.className = "user";
+                userSpan.textContent = `${msg.user || "User"}:`;
 
-                div.innerHTML = `
-                    <span class="time">${msg.time}</span>
-                    <span class="user">${msg.user}:</span>
-                    <span>${msg.text}</span>
-                `;
+                const textSpan = document.createElement("span");
+                textSpan.textContent = msg.text || "";
 
+                div.appendChild(timeSpan);
+                div.appendChild(userSpan);
+                div.appendChild(textSpan);
                 chatBox.appendChild(div);
             });
 
-            // Auto scroll
             chatBox.scrollTop = chatBox.scrollHeight;
-
         } catch (e) {
             console.error("Fetch failed", e);
         }
     }
 
-    // Enter key support
-    document.getElementById('msg-input')
-        .addEventListener('keypress', (e) => {
+    document.getElementById("send-btn").addEventListener("click", sendMessage);
 
-            if (e.key === 'Enter') {
-                sendMessage();
-            }
-        });
+    document.getElementById("msg-input").addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+            sendMessage();
+        }
+    });
 
-    // Poll every second
     setInterval(fetchMessages, 1000);
-
-    // Initial fetch
     fetchMessages();
-
 </script>
 
 </body>
